@@ -1554,6 +1554,33 @@ def test_LogisticRegressionCV_no_refit(multi_class):
     assert lrcv.coef_.shape == (n_classes, n_features)
 
 
+def test_LogisticRegressionCV_no_refit_binary_auto():
+    # Test LogisticRegressionCV with refit=False on binary classification
+    # with multi_class='auto'. This is a regression test for:
+    # https://github.com/scikit-learn/scikit-learn/issues/14508
+
+    n_features = 3
+    X = np.random.RandomState(29).normal(size=(1000, n_features))
+    beta = np.random.RandomState(29).normal(size=n_features)
+    intercept = np.random.RandomState(29).normal(size=None)
+    y = np.sign(intercept + X @ beta)
+
+    # Test with saga solver (auto multi_class should choose 'ovr')
+    lrcv = LogisticRegressionCV(cv=5, solver='saga', tol=1e-2, refit=False)
+    lrcv.fit(X, y)
+    assert lrcv.coef_.shape == (1, n_features)
+    assert lrcv.intercept_.shape == (1,)
+    assert lrcv.C_.shape == (1,)
+
+    # Test with liblinear solver (also should work)
+    lrcv2 = LogisticRegressionCV(cv=5, solver='liblinear', tol=1e-2,
+                                  refit=False)
+    lrcv2.fit(X, y)
+    assert lrcv2.coef_.shape == (1, n_features)
+    assert lrcv2.intercept_.shape == (1,)
+    assert lrcv2.C_.shape == (1,)
+
+
 def test_LogisticRegressionCV_elasticnet_attribute_shapes():
     # Make sure the shapes of scores_ and coefs_paths_ attributes are correct
     # when using elasticnet (added one dimension for l1_ratios)
