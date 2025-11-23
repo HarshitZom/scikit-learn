@@ -12,6 +12,7 @@ def _wrap_in_pandas_container(
     *,
     columns,
     index=None,
+    dtypes=None,
 ):
     """Create a Pandas DataFrame.
 
@@ -36,6 +37,12 @@ def _wrap_in_pandas_container(
     index : array-like, default=None
         Index for data.
 
+    dtypes : pandas.Series, dict, or None, default=None
+        Dtypes to apply to the output DataFrame columns. If provided, the
+        output DataFrame will have its columns cast to match these dtypes
+        where possible. This is useful for preserving dtypes from the
+        original input when the transformer does not modify the values.
+
     Returns
     -------
     dataframe : DataFrame
@@ -57,9 +64,30 @@ def _wrap_in_pandas_container(
             data_to_wrap.columns = columns
         if index is not None:
             data_to_wrap.index = index
+        if dtypes is not None:
+            # Apply dtypes for columns that exist in both dtypes and data_to_wrap
+            for col in data_to_wrap.columns:
+                if col in dtypes:
+                    try:
+                        data_to_wrap[col] = data_to_wrap[col].astype(dtypes[col])
+                    except (ValueError, TypeError):
+                        # If conversion fails, keep the current dtype
+                        pass
         return data_to_wrap
 
-    return pd.DataFrame(data_to_wrap, index=index, columns=columns)
+    result = pd.DataFrame(data_to_wrap, index=index, columns=columns)
+
+    if dtypes is not None:
+        # Apply dtypes for columns that exist in both dtypes and result
+        for col in result.columns:
+            if col in dtypes:
+                try:
+                    result[col] = result[col].astype(dtypes[col])
+                except (ValueError, TypeError):
+                    # If conversion fails, keep the current dtype
+                    pass
+
+    return result
 
 
 def _get_output_config(method, estimator=None):
@@ -127,10 +155,23 @@ def _wrap_data_with_container(method, data_to_wrap, original_input, estimator):
         return data_to_wrap
 
     # dense_config == "pandas"
+    # Extract dtypes from original_input if it's a DataFrame
+    dtypes = None
+    if hasattr(original_input, "dtypes"):
+        try:
+            # Get feature names to map original dtypes to output columns
+            output_columns = estimator.get_feature_names_out()
+            # Create a mapping of column name to dtype from original input
+            dtypes = {col: original_input.dtypes[col] for col in output_columns if col in original_input.dtypes}
+        except Exception:
+            # If we can't get dtypes or feature names, just proceed without them
+            dtypes = None
+
     return _wrap_in_pandas_container(
         data_to_wrap=data_to_wrap,
         index=getattr(original_input, "index", None),
         columns=estimator.get_feature_names_out,
+        dtypes=dtypes,
     )
 
 

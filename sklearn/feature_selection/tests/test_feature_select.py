@@ -944,3 +944,62 @@ def test_mutual_info_regression():
     gtruth = np.zeros(10)
     gtruth[:2] = 1
     assert_array_equal(support, gtruth)
+
+
+def test_select_kbest_preserves_dtypes():
+    """Test that SelectKBest preserves dtypes when using pandas output.
+
+    Non-regression test for issue about dtype preservation.
+    """
+    pd = pytest.importorskip("pandas")
+
+    # Create data similar to the issue example
+    from sklearn.datasets import load_iris
+
+    X, y = load_iris(return_X_y=True, as_frame=True)
+    X = X.astype(
+        {
+            "petal width (cm)": np.float16,
+            "petal length (cm)": np.float16,
+        }
+    )
+    X["cat"] = y.astype("category")
+
+    # Test with SelectKBest
+    selector = SelectKBest(chi2, k=2)
+    selector.set_output(transform="pandas")
+    X_out = selector.fit_transform(X, y)
+
+    # Check that dtypes are preserved for selected columns
+    assert "petal length (cm)" in X_out.columns
+    assert X_out["petal length (cm)"].dtype == np.float16
+
+    assert "cat" in X_out.columns
+    assert X_out["cat"].dtype.name == "category"
+
+
+def test_selectpercentile_preserves_dtypes():
+    """Test that SelectPercentile preserves dtypes when using pandas output."""
+    pd = pytest.importorskip("pandas")
+
+    # Create test data with specific dtypes
+    X = pd.DataFrame({
+        "feat1": np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float16),
+        "feat2": np.array([2.0, 3.0, 4.0, 5.0], dtype=np.float32),
+        "feat3": np.array([5.0, 6.0, 7.0, 8.0], dtype=np.float64),
+        "cat": pd.Categorical([0, 1, 0, 1])
+    })
+    y = np.array([0, 0, 1, 1])
+
+    # Test with SelectPercentile
+    selector = SelectPercentile(chi2, percentile=50)
+    selector.set_output(transform="pandas")
+    X_out = selector.fit_transform(X, y)
+
+    # Check that dtypes are preserved for selected columns
+    for col in X_out.columns:
+        if col in X.columns:
+            if X[col].dtype.name == "category":
+                assert X_out[col].dtype.name == "category"
+            else:
+                assert X_out[col].dtype == X[col].dtype

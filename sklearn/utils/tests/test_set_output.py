@@ -260,3 +260,127 @@ def test_set_output_mro():
         pass
 
     assert C().transform(None) == "B"
+
+
+def test__wrap_in_pandas_container_preserve_dtypes():
+    """Check that _wrap_in_pandas_container preserves dtypes when specified."""
+    pd = pytest.importorskip("pandas")
+
+    # Test with various dtypes
+    X = np.asarray([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    columns = ["a", "b", "c"]
+    dtypes = {"a": np.float16, "b": np.float32, "c": "category"}
+
+    # Convert column c to categorical
+    X_df = pd.DataFrame(X, columns=columns)
+    X_df["c"] = X_df["c"].astype("category")
+    original_dtypes = X_df.dtypes
+
+    # Wrap in container with dtype preservation
+    result = _wrap_in_pandas_container(
+        X, columns=columns, dtypes={"a": np.float16, "b": np.float32}
+    )
+
+    assert result["a"].dtype == np.float16
+    assert result["b"].dtype == np.float32
+
+    # Test with DataFrame input
+    X_df = pd.DataFrame(X, columns=columns)
+    result = _wrap_in_pandas_container(
+        X_df, columns=columns, dtypes={"a": np.float16, "b": np.float32}
+    )
+
+    assert result["a"].dtype == np.float16
+    assert result["b"].dtype == np.float32
+
+
+def test_set_output_preserves_dtypes():
+    """Check that set_output preserves dtypes from input DataFrame."""
+    pd = pytest.importorskip("pandas")
+
+    # Create test data with specific dtypes
+    X = pd.DataFrame({
+        "a": [1.0, 2.0, 3.0],
+        "b": [4.0, 5.0, 6.0],
+        "c": [7.0, 8.0, 9.0]
+    })
+    X["a"] = X["a"].astype(np.float16)
+    X["b"] = X["b"].astype(np.float32)
+    X["c"] = X["c"].astype("category")
+
+    # Create estimator that selects columns
+    class ColumnSelector(EstimatorWithSetOutput):
+        def __init__(self, columns_to_keep=None):
+            self.columns_to_keep = columns_to_keep
+
+        def fit(self, X, y=None):
+            self.n_features_in_ = X.shape[1]
+            if self.columns_to_keep is None:
+                self.columns_to_keep_ = list(range(self.n_features_in_))
+            else:
+                self.columns_to_keep_ = self.columns_to_keep
+            return self
+
+        def transform(self, X, y=None):
+            if hasattr(X, "iloc"):
+                return X.iloc[:, self.columns_to_keep_].values
+            return X[:, self.columns_to_keep_]
+
+        def get_feature_names_out(self, input_features=None):
+            if input_features is None:
+                return np.asarray([f"X{i}" for i in self.columns_to_keep_], dtype=object)
+            return np.asarray([input_features[i] for i in self.columns_to_keep_], dtype=object)
+
+    # Test with column selection
+    est = ColumnSelector(columns_to_keep=[0, 2]).fit(X)
+    est.set_output(transform="pandas")
+
+    # Get feature names from input
+    est.get_feature_names_out = lambda: np.asarray(["a", "c"], dtype=object)
+
+    X_trans = est.transform(X)
+
+    # Check that dtypes are preserved for selected columns
+    assert X_trans["a"].dtype == np.float16
+    assert X_trans["c"].dtype == "category"
+
+
+def test_set_output_preserves_categorical_dtype():
+    """Check that categorical dtype is preserved in feature selection."""
+    pd = pytest.importorskip("pandas")
+
+    # Create data similar to the issue example
+    X = pd.DataFrame({
+        "feat1": [1.0, 2.0, 3.0, 4.0],
+        "feat2": [2.0, 3.0, 4.0, 5.0],
+        "cat": pd.Categorical([0, 1, 0, 1])
+    })
+    X["feat1"] = X["feat1"].astype(np.float16)
+
+    # Create a simple estimator that keeps specific columns
+    class SimpleSelector(EstimatorWithSetOutput):
+        def __init__(self, cols_to_keep):
+            self.cols_to_keep = cols_to_keep
+
+        def fit(self, X, y=None):
+            self.n_features_in_ = X.shape[1]
+            self.feature_names_in_ = list(X.columns) if hasattr(X, "columns") else None
+            return self
+
+        def transform(self, X, y=None):
+            if hasattr(X, "iloc"):
+                return X.iloc[:, self.cols_to_keep].values
+            return X[:, self.cols_to_keep]
+
+        def get_feature_names_out(self, input_features=None):
+            if self.feature_names_in_ is not None:
+                return np.asarray([self.feature_names_in_[i] for i in self.cols_to_keep], dtype=object)
+            return np.asarray([f"X{i}" for i in self.cols_to_keep], dtype=object)
+
+    selector = SimpleSelector(cols_to_keep=[0, 2])
+    selector.set_output(transform="pandas")
+    X_out = selector.fit_transform(X)
+
+    # Check preserved dtypes
+    assert X_out["feat1"].dtype == np.float16
+    assert X_out["cat"].dtype.name == "category"
