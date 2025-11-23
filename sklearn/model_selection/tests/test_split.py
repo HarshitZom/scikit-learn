@@ -494,6 +494,44 @@ def test_shuffle_stratifiedkfold():
     check_cv_coverage(kf0, X_40, y, groups=None, expected_n_splits=5)
 
 
+def test_stratified_kfold_shuffle_samples_within_classes():
+    # Test that shuffle parameter actually shuffles samples within each class
+    # and not just the order of folds
+    # See issue: https://github.com/scikit-learn/scikit-learn/issues/...
+    samples_per_class = 10
+    X = np.arange(samples_per_class * 2).reshape(-1, 1)
+    y = np.array([0] * samples_per_class + [1] * samples_per_class)
+
+    # Test that different random states produce different sample pairings
+    # not just different fold orders
+    kf1 = StratifiedKFold(n_splits=samples_per_class, shuffle=True,
+                          random_state=0)
+    kf2 = StratifiedKFold(n_splits=samples_per_class, shuffle=True,
+                          random_state=1)
+
+    # Collect all test folds as sorted tuples
+    folds1 = [tuple(sorted(test)) for _, test in kf1.split(X, y)]
+    folds2 = [tuple(sorted(test)) for _, test in kf2.split(X, y)]
+
+    # With the old bug, folds would be the same (same pairings)
+    # just in different order. With the fix, they should be different.
+    # Check that at least one fold has different sample pairings
+    assert_not_equal(set(folds1), set(folds2),
+                     msg="Different random_state should produce "
+                         "different sample pairings, not just different "
+                         "fold orders")
+
+    # Also verify that shuffling produces different results than no shuffle
+    kf_no_shuffle = StratifiedKFold(n_splits=samples_per_class, shuffle=False)
+    folds_no_shuffle = [tuple(sorted(test)) for _, test
+                        in kf_no_shuffle.split(X, y)]
+
+    # The shuffled version should produce different sample pairings
+    assert_not_equal(set(folds1), set(folds_no_shuffle),
+                     msg="Shuffle should produce different sample pairings "
+                         "than no shuffle")
+
+
 def test_kfold_can_detect_dependent_samples_on_digits():  # see #2372
     # The digits samples are dependent: they are apparently grouped by authors
     # although we don't have any information on the groups segment locations

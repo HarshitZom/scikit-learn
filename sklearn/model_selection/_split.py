@@ -576,8 +576,10 @@ class StratifiedKFold(_BaseKFold):
             ``n_splits`` default value will change from 3 to 5 in v0.22.
 
     shuffle : boolean, optional
-        Whether to shuffle each stratification of the data before splitting
-        into batches.
+        Whether to shuffle each class's samples before splitting into batches.
+        Note that the samples within each class are shuffled independently.
+        This ensures that each fold has a random selection of samples from
+        each class, rather than consecutive samples.
 
     random_state : int, RandomState instance or None, optional, default=None
         If int, random_state is the seed used by the random number generator;
@@ -620,7 +622,7 @@ class StratifiedKFold(_BaseKFold):
         super().__init__(n_splits, shuffle, random_state)
 
     def _make_test_folds(self, X, y=None):
-        rng = self.random_state
+        rng = check_random_state(self.random_state)
         y = np.asarray(y)
         type_of_target_y = type_of_target(y)
         allowed_target_types = ('binary', 'multiclass')
@@ -645,15 +647,36 @@ class StratifiedKFold(_BaseKFold):
                            " be less than n_splits=%d."
                            % (min_groups, self.n_splits)), Warning)
 
+        # Shuffle all the data  at once before splitting into folds
+        # This ensures that samples from different classes are shuffled
+        # independently, not just the fold order
+        if self.shuffle:
+            indices = np.arange(n_samples)
+            # Create a list to hold shuffled indices for each class
+            for cls_idx, cls in enumerate(unique_y):
+                # Get all indices for this class
+                cls_mask = (y == cls)
+                cls_indices = indices[cls_mask]
+                # Shuffle the indices within this class
+                rng.shuffle(cls_indices)
+                # Put them back in the indices array
+                indices[cls_mask] = cls_indices
+
+            # Apply the shuffled indices to y
+            y = y[indices]
+            # Recompute y_inversed for the shuffled y
+            _, y_inversed = np.unique(y, return_inverse=True)
+
         # pre-assign each sample to a test fold index using individual KFold
         # splitting strategies for each class so as to respect the balance of
         # classes
         # NOTE: Passing the data corresponding to ith class say X[y==class_i]
         # will break when the data is not 100% stratifiable for all classes.
         # So we pass np.zeroes(max(c, n_splits)) as data to the KFold
+        # Note: We use shuffle=False here because we've already shuffled above
         per_cls_cvs = [
-            KFold(self.n_splits, shuffle=self.shuffle,
-                  random_state=rng).split(np.zeros(max(count, self.n_splits)))
+            KFold(self.n_splits, shuffle=False,
+                  random_state=None).split(np.zeros(max(count, self.n_splits)))
             for count in y_counts]
 
         test_folds = np.zeros(n_samples, dtype=np.int)
@@ -668,6 +691,13 @@ class StratifiedKFold(_BaseKFold):
                 test_split = test_split[test_split < len(cls_test_folds)]
                 cls_test_folds[test_split] = test_fold_indices
                 test_folds[y == cls] = cls_test_folds
+
+        # If we shuffled, we need to map test_folds back to the original indices
+        if self.shuffle:
+            # Create the inverse permutation
+            test_folds_orig = np.zeros(n_samples, dtype=np.int)
+            test_folds_orig[indices] = test_folds
+            test_folds = test_folds_orig
 
         return test_folds
 
