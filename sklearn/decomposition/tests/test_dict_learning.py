@@ -451,3 +451,25 @@ def test_sparse_coder_parallel_mmap():
 
     sc = SparseCoder(init_dict, transform_algorithm='omp', n_jobs=2)
     sc.fit_transform(data)
+
+
+def test_sparse_coder_max_iter():
+    # Test that SparseCoder exposes max_iter parameter for lasso_cd
+    n_components = 12
+    rng = np.random.RandomState(0)
+    V = rng.randn(n_components, n_features)  # random init
+    V /= np.sum(V ** 2, axis=1)[:, np.newaxis]
+
+    # Test that transform_max_iter parameter is properly passed
+    # Using a very low max_iter should result in different results
+    coder_low_iter = SparseCoder(dictionary=V, transform_algorithm='lasso_cd',
+                                 transform_alpha=0.001, transform_max_iter=1)
+    coder_high_iter = SparseCoder(dictionary=V, transform_algorithm='lasso_cd',
+                                  transform_alpha=0.001, transform_max_iter=1000)
+
+    code_low = coder_low_iter.transform(X)
+    code_high = coder_high_iter.transform(X)
+
+    # The codes should be different when using different max_iter values
+    # (unless convergence happens in 1 iteration, which is very unlikely)
+    assert not np.allclose(code_low, code_high)
