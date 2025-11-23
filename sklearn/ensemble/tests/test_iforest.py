@@ -359,3 +359,82 @@ def test_iforest_chunks_works2(
 ):
     test_iforest_works(contamination)
     assert mocked_get_chunk.call_count == n_predict_calls
+
+
+@pytest.mark.filterwarnings('ignore:default contamination')
+@pytest.mark.filterwarnings('ignore:behaviour="old"')
+def test_warm_start():
+    # Test if fitting incrementally with warm start gives a forest of the
+    # right size and the same results as a normal fit.
+    X = iris.data
+
+    clf_ws = None
+    for n_estimators in [5, 10]:
+        if clf_ws is None:
+            clf_ws = IsolationForest(n_estimators=n_estimators,
+                                     random_state=42,
+                                     warm_start=True)
+        else:
+            clf_ws.set_params(n_estimators=n_estimators)
+        clf_ws.fit(X)
+        assert_equal(len(clf_ws.estimators_), n_estimators)
+
+    clf_no_ws = IsolationForest(n_estimators=10, random_state=42,
+                                warm_start=False)
+    clf_no_ws.fit(X)
+
+    # Check that the random states of the trees are the same
+    assert_equal(set([tree.random_state for tree in clf_ws.estimators_]),
+                 set([tree.random_state for tree in clf_no_ws.estimators_]))
+
+    # Check that the results are the same
+    assert_array_equal(clf_ws.apply(X), clf_no_ws.apply(X))
+
+
+@pytest.mark.filterwarnings('ignore:default contamination')
+@pytest.mark.filterwarnings('ignore:behaviour="old"')
+def test_warm_start_clear():
+    # Test if fit clears state and grows a new forest when warm_start==False.
+    X = iris.data
+
+    clf = IsolationForest(n_estimators=5, max_depth=1, warm_start=False,
+                         random_state=1)
+    clf.fit(X)
+
+    clf_2 = IsolationForest(n_estimators=5, max_depth=1, warm_start=True,
+                           random_state=2)
+    clf_2.fit(X)  # inits state
+    clf_2.set_params(warm_start=False, random_state=1)
+    clf_2.fit(X)  # clears old state and equals clf
+
+    assert_array_almost_equal(clf_2.apply(X), clf.apply(X))
+
+
+@pytest.mark.filterwarnings('ignore:default contamination')
+@pytest.mark.filterwarnings('ignore:behaviour="old"')
+def test_warm_start_smaller_n_estimators():
+    # Test that the warm_start does not raise an error when n_estimators
+    # is decreased.
+    X = iris.data
+
+    clf = IsolationForest(n_estimators=10, warm_start=True, random_state=1)
+    clf.fit(X)
+    clf.set_params(n_estimators=5)
+    assert_raises(ValueError, clf.fit, X)
+
+
+@pytest.mark.filterwarnings('ignore:default contamination')
+@pytest.mark.filterwarnings('ignore:behaviour="old"')
+def test_warm_start_equal_n_estimators():
+    # Test that the warm_start does not grow the forest when n_estimators
+    # does not change.
+    X = iris.data
+
+    clf = IsolationForest(n_estimators=10, warm_start=True, random_state=1)
+    clf.fit(X)
+
+    estimators_1 = clf.estimators_
+    clf.fit(X)
+
+    # Check that the forest did not grow
+    assert clf.estimators_ is estimators_1
