@@ -1620,6 +1620,45 @@ def test_feature_union_set_output():
     assert_array_equal(X_trans.index, X_test.index)
 
 
+def test_feature_union_set_output_with_aggregation():
+    """Test feature union with pandas output when transformer aggregates data.
+
+    This is a regression test for:
+    https://github.com/scikit-learn/scikit-learn/issues/xxxxx
+    """
+    pd = pytest.importorskip("pandas")
+
+    # Create sample data with datetime index
+    index = pd.date_range(start="2020-01-01", end="2020-01-05", inclusive="left", freq="H")
+    data = pd.DataFrame(index=index, data=[10] * len(index), columns=["value"])
+    data["date"] = index.date
+
+    class AggregatingTransformer(BaseEstimator, TransformerMixin):
+        """Transformer that aggregates data, changing the number of rows."""
+
+        def fit(self, X, y=None):
+            return self
+
+        def transform(self, X):
+            # Aggregate by date, reducing 96 rows to 4 rows
+            result = X["value"].groupby(X["date"]).sum()
+            return result.to_frame()
+
+        def get_feature_names_out(self, input_features=None):
+            return np.array(["value"], dtype=object)
+
+    # Test with pandas output - should not raise ValueError about index mismatch
+    union = FeatureUnion([("agg", AggregatingTransformer())])
+    union.set_output(transform="pandas")
+
+    result = union.fit_transform(data)
+
+    # Verify result is a DataFrame with aggregated data
+    assert isinstance(result, pd.DataFrame)
+    assert result.shape == (4, 1)  # 4 days, 1 feature
+    assert list(result.columns) == ["agg__value"]
+
+
 def test_feature_union_getitem():
     """Check FeatureUnion.__getitem__ returns expected results."""
     scalar = StandardScaler()
