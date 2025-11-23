@@ -397,6 +397,25 @@ def test_export_text():
     assert export_text(reg, decimals=1, show_weights=True) == expected_report
 
 
+def test_export_text_single_feature():
+    # Test export_text with a single feature tree (regression test for
+    # https://github.com/scikit-learn/scikit-learn/issues/XXXXX)
+    # Previously, this would raise an IndexError
+    X_single = [[-2], [-1], [-1], [1], [1], [2]]
+    y_single = [-1, -1, -1, 1, 1, 1]
+
+    clf = DecisionTreeClassifier(random_state=0)
+    clf.fit(X_single, y_single)
+
+    # Test with feature_names
+    report = export_text(clf, feature_names=['feature_0'])
+    assert 'feature_0' in report
+
+    # Test without feature_names
+    report = export_text(clf)
+    assert 'feature_0' in report
+
+
 def test_plot_tree_entropy(pyplot):
     # mostly smoke tests
     # Check correctness of export_graphviz for criterion = entropy
