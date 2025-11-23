@@ -552,6 +552,28 @@ def test_pipeline_index():
     assert_raises(KeyError, lambda: pipe['foobar'])
 
 
+def test_pipeline_len():
+    # Test that len works for pipelines
+    transf = Transf()
+    clf = FitParamT()
+    pipe = Pipeline([('transf', transf), ('clf', clf)])
+    assert_equal(len(pipe), 2)
+
+    # Test with single step pipeline
+    pipe_single = Pipeline([('clf', clf)])
+    assert_equal(len(pipe_single), 1)
+
+    # Test with three step pipeline
+    pipe_three = Pipeline([('transf1', transf), ('transf2', Transf()), ('clf', clf)])
+    assert_equal(len(pipe_three), 3)
+
+    # Test that pipe[:len(pipe)] works
+    pipe_sliced = pipe[:len(pipe)]
+    assert isinstance(pipe_sliced, Pipeline)
+    assert_equal(len(pipe_sliced), len(pipe))
+    assert_equal(pipe_sliced.steps, pipe.steps)
+
+
 def test_set_pipeline_steps():
     transf1 = Transf()
     transf2 = Transf()
