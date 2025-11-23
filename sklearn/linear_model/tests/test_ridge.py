@@ -598,6 +598,36 @@ def test_ridgecv_store_cv_values():
     assert_equal(r.cv_values_.shape, (n_samples, n_responses, n_alphas))
 
 
+def test_ridgeclassifiercv_store_cv_values():
+    # Test RidgeClassifierCV's store_cv_values attribute.
+    rng = np.random.RandomState(42)
+
+    n_samples = 8
+    n_features = 5
+    x = rng.randn(n_samples, n_features)
+    alphas = [1e-1, 1e0, 1e1]
+    n_alphas = len(alphas)
+
+    # For classification, we need integer labels
+    n_classes = 3
+    y = rng.randint(0, n_classes, n_samples)
+
+    r = RidgeClassifierCV(alphas=alphas, store_cv_values=True)
+    r.fit(x, y)
+
+    # cv_values_ shape should be (n_samples, n_classes, n_alphas) for multiclass
+    assert_equal(r.cv_values_.shape, (n_samples, n_classes, n_alphas))
+
+    # Test with binary classification
+    y_binary = rng.randint(0, 2, n_samples)
+    r_binary = RidgeClassifierCV(alphas=alphas, store_cv_values=True)
+    r_binary.fit(x, y_binary)
+
+    # For binary classification, shape should be (n_samples, 1, n_alphas)
+    # or (n_samples, n_alphas) depending on label binarizer output
+    assert_true(r_binary.cv_values_.ndim in (2, 3))
+
+
 def test_ridgecv_sample_weight():
     rng = np.random.RandomState(0)
     alphas = (0.1, 1.0, 10.0)
