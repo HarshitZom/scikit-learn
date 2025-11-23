@@ -415,3 +415,58 @@ def test_infinite_values_missing_values():
 
     assert stump_clf.fit(X, y_isinf).score(X, y_isinf) == 1
     assert stump_clf.fit(X, y_isnan).score(X, y_isnan) == 1
+
+
+def test_string_target_bug_report():
+    # Exactly reproduce the issue from the bug report
+    # Non-regression test for issue #14709
+    X = np.random.randn(100, 10)
+    y = np.array(['x'] * 50 + ['y'] * 50, dtype=object)
+    gbrt = HistGradientBoostingClassifier(n_iter_no_change=10)
+    # Should not raise TypeError
+    gbrt.fit(X, y)
+
+
+@pytest.mark.parametrize('n_classes', [2, 3])
+@pytest.mark.parametrize('validation_fraction', [0.1, None])
+@pytest.mark.parametrize('scoring', ['accuracy', None])
+def test_string_target_early_stopping(n_classes, validation_fraction, scoring):
+    # Test that HistGradientBoostingClassifier works with string targets
+    # when early stopping is enabled.
+    # Non-regression test for issue #14709
+    rng = np.random.RandomState(42)
+    n_samples = 100
+    X = rng.randn(n_samples, 10)
+
+    # Create string targets
+    if n_classes == 2:
+        y = np.array(['class_A'] * 50 + ['class_B'] * 50, dtype=object)
+    else:
+        y = np.array(['class_A'] * 33 + ['class_B'] * 33 + ['class_C'] * 34,
+                     dtype=object)
+
+    # Shuffle the data
+    indices = rng.permutation(n_samples)
+    X, y = X[indices], y[indices]
+
+    gbrt = HistGradientBoostingClassifier(
+        n_iter_no_change=5,
+        validation_fraction=validation_fraction,
+        scoring=scoring,
+        random_state=42,
+        max_iter=20
+    )
+    # Should not raise any error
+    gbrt.fit(X, y)
+
+    # Make sure predictions are of the correct type
+    predictions = gbrt.predict(X)
+    assert predictions.dtype == object
+    if n_classes == 2:
+        assert set(predictions).issubset({'class_A', 'class_B'})
+    else:
+        assert set(predictions).issubset({'class_A', 'class_B', 'class_C'})
+
+    # Check that early stopping worked if enabled
+    if validation_fraction is not None or scoring is not None:
+        assert len(gbrt.train_score_) > 0
