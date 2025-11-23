@@ -274,3 +274,28 @@ def test_fowlkes_mallows_score_properties():
     # symmetric and permutation(both together)
     score_both = fowlkes_mallows_score(labels_b, (labels_a + 2) % 3)
     assert_almost_equal(score_both, expected)
+
+
+def test_fowlkes_mallows_score_overflow():
+    # Test that the score does not overflow with large values of pk and qk
+    # Regression test for:
+    # https://github.com/scikit-learn/scikit-learn/issues/...
+    # When pk * qk is larger than the maximum representable value, the
+    # score should still be computed correctly without overflow warnings
+
+    # Create large clusterings where pk * qk will exceed int32/int64 limits
+    # For a single cluster of size n_samples:
+    # pk = qk ≈ n_samples^2 - n_samples
+    # pk * qk ≈ (n_samples^2)^2 which can easily overflow
+
+    # Use a large number of samples (e.g., 100000)
+    # This will cause pk ≈ qk ≈ 10^10, and pk*qk ≈ 10^20 which overflows int64
+    n_samples = 100000
+    labels_true = np.zeros(n_samples, dtype=np.int32)
+    labels_pred = np.zeros(n_samples, dtype=np.int32)
+
+    # This should return 1.0 (perfect match) without overflow warnings
+    score = fowlkes_mallows_score(labels_true, labels_pred)
+    assert_almost_equal(score, 1.0)
+    # Ensure the result is finite (not NaN or Inf)
+    assert_all_finite([score])
