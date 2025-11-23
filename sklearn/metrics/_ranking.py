@@ -1019,7 +1019,8 @@ def roc_curve(
     thresholds : ndarray of shape = (n_thresholds,)
         Decreasing thresholds on the decision function used to compute
         fpr and tpr. `thresholds[0]` represents no instances being predicted
-        and is arbitrarily set to `max(y_score) + 1`.
+        and is arbitrarily set to `max(y_score) + 1`. For probability estimates
+        (where `max(y_score) <= 1`), the threshold is capped at 1.0.
 
     See Also
     --------
@@ -1056,7 +1057,7 @@ def roc_curve(
     >>> tpr
     array([0. , 0.5, 0.5, 1. , 1. ])
     >>> thresholds
-    array([1.8 , 0.8 , 0.4 , 0.35, 0.1 ])
+    array([1.  , 0.8 , 0.4 , 0.35, 0.1 ])
     """
     fps, tps, thresholds = _binary_clf_curve(
         y_true, y_score, pos_label=pos_label, sample_weight=sample_weight
@@ -1084,6 +1085,11 @@ def roc_curve(
     tps = np.r_[0, tps]
     fps = np.r_[0, fps]
     thresholds = np.r_[thresholds[0] + 1, thresholds]
+
+    # When y_score represents probability estimates (values in [0, 1]),
+    # thresholds[0] could be > 1. We clip to ensure thresholds stay in [0, 1].
+    if thresholds.size > 1 and thresholds[1:].max() <= 1.0:
+        thresholds[0] = min(thresholds[0], 1.0)
 
     if fps[-1] <= 0:
         warnings.warn(
