@@ -1479,7 +1479,7 @@ class LassoLarsIC(LassoLars):
         self.eps = eps
         self.fit_path = True
 
-    def fit(self, X, y, copy_X=True):
+    def fit(self, X, y, copy_X=None):
         """Fit the model using X, y as training data.
 
         Parameters
@@ -1490,8 +1490,9 @@ class LassoLarsIC(LassoLars):
         y : array-like, shape (n_samples,)
             target values. Will be cast to X's dtype if necessary
 
-        copy_X : boolean, optional, default True
+        copy_X : boolean, optional, default None
             If ``True``, X will be copied; else, it may be overwritten.
+            If ``None``, the value set during initialization is used.
 
         Returns
         -------
@@ -1505,6 +1506,11 @@ class LassoLarsIC(LassoLars):
         max_iter = self.max_iter
 
         Gram = self.precompute
+
+        # If copy_X is not explicitly provided to fit(), use the value
+        # set during initialization
+        if copy_X is None:
+            copy_X = self.copy_X
 
         alphas_, active_, coef_path_, self.n_iter_ = lars_path(
             X, y, Gram=Gram, copy_X=copy_X, copy_Gram=True, alpha_min=0.0,

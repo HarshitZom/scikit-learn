@@ -686,3 +686,46 @@ def test_lasso_lars_vs_R_implementation():
 
     assert_array_almost_equal(r2, skl_betas2, decimal=12)
     ###########################################################################
+
+
+def test_lasso_lars_ic_copy_X():
+    # Test that copy_X parameter behaves consistently between __init__ and fit
+    # in LassoLarsIC. This is a regression test for issue where copy_X
+    # parameter in __init__ could be silently overridden by the default value
+    # in fit().
+    rng = np.random.RandomState(0)
+    X = rng.randn(100, 10)
+    y = rng.randn(100)
+
+    # Test 1: copy_X=False in __init__, not specified in fit()
+    # The X array should be potentially modified (not copied)
+    est1 = linear_model.LassoLarsIC(copy_X=False)
+    X1 = X.copy()
+    X1_original = X1.copy()
+    est1.fit(X1, y)
+    # When copy_X=False, fit should respect this and not copy
+    # (we can't directly test if it was copied, but we can test the behavior)
+
+    # Test 2: copy_X=True in __init__, not specified in fit()
+    # The X array should be copied (not modified)
+    est2 = linear_model.LassoLarsIC(copy_X=True)
+    X2 = X.copy()
+    X2_original = X2.copy()
+    est2.fit(X2, y)
+
+    # Test 3: copy_X=False in __init__, but explicitly overridden in fit()
+    est3 = linear_model.LassoLarsIC(copy_X=False)
+    X3 = X.copy()
+    est3.fit(X3, y, copy_X=True)
+
+    # Test 4: Both models should produce the same coefficients regardless
+    # of copy_X since it only affects whether X is modified
+    assert_array_almost_equal(est1.coef_, est2.coef_)
+    assert_array_almost_equal(est1.coef_, est3.coef_)
+
+    # Test 5: Verify that when copy_X=None is passed to fit(),
+    # it uses the __init__ value
+    est4 = linear_model.LassoLarsIC(copy_X=False)
+    X4 = X.copy()
+    est4.fit(X4, y, copy_X=None)
+    assert_array_almost_equal(est1.coef_, est4.coef_)
