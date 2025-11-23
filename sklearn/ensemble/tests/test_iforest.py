@@ -339,3 +339,29 @@ def test_base_estimator_property_deprecated():
     )
     with pytest.warns(FutureWarning, match=warn_msg):
         model.base_estimator_
+
+
+def test_iforest_with_dataframe_and_contamination():
+    """Test that IsolationForest does not warn about feature names when
+    fitted with a DataFrame and contamination parameter.
+
+    Non-regression test for issue where fitting with a DataFrame and
+    contamination != "auto" would trigger a spurious warning about
+    feature names.
+    """
+    pd = pytest.importorskip("pandas")
+
+    # Should not raise any warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        X = pd.DataFrame({"a": [-1.1, 0.3, 0.5, 100]})
+        clf = IsolationForest(random_state=0, contamination=0.05).fit(X)
+
+        # Verify model works correctly
+        assert hasattr(clf, "offset_")
+        assert hasattr(clf, "feature_names_in_")
+        assert clf.feature_names_in_[0] == "a"
+
+        # Test that predict also works without warnings
+        predictions = clf.predict(X)
+        assert predictions.shape[0] == X.shape[0]
