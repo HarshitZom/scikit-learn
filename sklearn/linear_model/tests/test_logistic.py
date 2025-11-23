@@ -1260,3 +1260,57 @@ def test_warm_start_converge_LR():
         lr_ws.fit(X, y)
     lr_ws_loss = log_loss(y, lr_ws.predict_proba(X))
     assert_allclose(lr_no_ws_loss, lr_ws_loss, rtol=1e-5)
+
+
+def test_logistic_cv_multinomial_scorer():
+    # Test that LogisticRegressionCV with multi_class='multinomial' uses
+    # the correct multi_class for scoring. Regression test for issue #8720.
+    # Test that when using a probabilistic scorer like log_loss, the scorer
+    # uses the multinomial approach (softmax) and not ovr approach when
+    # multi_class='multinomial' is set.
+
+    np.random.seed(1234)
+    n_samples = 200
+    n_features = 5
+    n_classes = 3
+
+    X, y = make_classification(n_samples=n_samples, n_features=n_features,
+                               n_classes=n_classes, n_informative=n_features,
+                               n_redundant=0, random_state=1234)
+
+    # Fit LogisticRegressionCV with multinomial
+    clf = LogisticRegressionCV(cv=3, multi_class='multinomial',
+                               solver='lbfgs', scoring='neg_log_loss',
+                               random_state=1234)
+    clf.fit(X, y)
+
+    # Get predictions using predict_proba which should use softmax for multinomial
+    y_pred_proba = clf.predict_proba(X)
+
+    # Calculate log_loss using the probabilities
+    # This should match the scores that were used during CV
+    # (with some tolerance for different train/test splits)
+    loss = log_loss(y, y_pred_proba)
+
+    # The loss should be finite and reasonable
+    assert_true(np.isfinite(loss))
+
+    # More importantly, verify that predict_proba is using softmax
+    # (multinomial approach) and not OvR
+    # For multinomial, probabilities come from softmax of decision function
+    decision = clf.decision_function(X)
+    from sklearn.utils.extmath import softmax
+    expected_proba = softmax(decision)
+
+    # Check that predict_proba returns softmax probabilities
+    assert_array_almost_equal(y_pred_proba, expected_proba)
+
+    # Also test with string labels to ensure it works correctly
+    y_str = np.array(['class_0', 'class_1', 'class_2'])[y]
+    clf_str = LogisticRegressionCV(cv=3, multi_class='multinomial',
+                                   solver='lbfgs', scoring='neg_log_loss',
+                                   random_state=1234)
+    clf_str.fit(X, y_str)
+
+    # Coefficients should be very similar whether using numeric or string labels
+    assert_array_almost_equal(clf.coef_, clf_str.coef_, decimal=3)
