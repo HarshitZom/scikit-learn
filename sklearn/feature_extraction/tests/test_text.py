@@ -559,6 +559,52 @@ def test_feature_names():
         assert_equal(idx, cv.vocabulary_.get(name))
 
 
+def test_get_feature_names_with_vocabulary():
+    # Test that get_feature_names and inverse_transform work with a provided
+    # vocabulary without calling fit first
+    corpus = [
+        'This is the first document.',
+        'This is the second second document.',
+        'And the third one.',
+        'Is this the first document?',
+    ]
+    vocabulary = ['and', 'document', 'first', 'is', 'one',
+                  'second', 'the', 'third', 'this']
+
+    # Initialize CountVectorizer with vocabulary
+    vectorizer = CountVectorizer(vocabulary=vocabulary)
+
+    # Check that vocabulary_ hasn't been set yet
+    assert_false(hasattr(vectorizer, "vocabulary_"))
+
+    # get_feature_names should work without fitting
+    feature_names = vectorizer.get_feature_names()
+    assert_equal(feature_names, vocabulary)
+
+    # Now vocabulary_ should be set
+    assert_true(hasattr(vectorizer, "vocabulary_"))
+
+    # transform should also work without explicit fit call
+    X = vectorizer.transform(corpus)
+    assert_equal(X.shape[1], len(vocabulary))
+
+    # Test inverse_transform with provided vocabulary (no fit call)
+    vectorizer2 = CountVectorizer(vocabulary=vocabulary)
+    assert_false(hasattr(vectorizer2, "vocabulary_"))
+    X2 = vectorizer2.transform(corpus)
+    # inverse_transform should work without explicit fit
+    docs_back = vectorizer2.inverse_transform(X2)
+    assert_equal(len(docs_back), len(corpus))
+
+    # Test with TfidfVectorizer as well
+    tfidf_vectorizer = TfidfVectorizer(vocabulary=vocabulary)
+    assert_false(hasattr(tfidf_vectorizer, "vocabulary_"))
+
+    feature_names_tfidf = tfidf_vectorizer.get_feature_names()
+    assert_equal(feature_names_tfidf, vocabulary)
+    assert_true(hasattr(tfidf_vectorizer, "vocabulary_"))
+
+
 def test_vectorizer_max_features():
     vec_factories = (
         CountVectorizer,
