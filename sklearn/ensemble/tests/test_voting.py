@@ -507,3 +507,39 @@ def test_transform():
             eclf3.transform(X).swapaxes(0, 1).reshape((4, 6)),
             eclf2.transform(X)
     )
+
+
+@pytest.mark.filterwarnings('ignore: Default solver will be changed')  # 0.22
+@pytest.mark.filterwarnings('ignore: Default multi_class will')  # 0.22
+@pytest.mark.filterwarnings('ignore:The default value of n_estimators')
+def test_none_estimator_with_weights():
+    """Check that VotingClassifier works with None estimator and sample_weight"""
+    clf1 = LogisticRegression(random_state=123)
+    clf2 = RandomForestClassifier(random_state=123)
+
+    eclf = VotingClassifier(estimators=[('lr', clf1), ('rf', clf2)],
+                            voting='soft')
+    eclf.fit(X, y, sample_weight=np.ones(y.shape))
+    eclf.set_params(lr=None)
+    # Should not raise an AttributeError when fitting with sample_weight
+    eclf.fit(X, y, sample_weight=np.ones(y.shape))
+
+    # Check that the predictions work correctly with only one estimator
+    y_pred = eclf.predict(X)
+    assert y_pred.shape == y.shape
+
+
+def test_none_estimator_with_weights_regressor():
+    """Check that VotingRegressor works with None estimator and sample_weight"""
+    reg1 = DummyRegressor(strategy='mean')
+    reg2 = DummyRegressor(strategy='median')
+
+    ereg = VotingRegressor([('mean', reg1), ('median', reg2)])
+    ereg.fit(X_r, y_r, sample_weight=np.ones(y_r.shape))
+    ereg.set_params(mean=None)
+    # Should not raise an AttributeError when fitting with sample_weight
+    ereg.fit(X_r, y_r, sample_weight=np.ones(y_r.shape))
+
+    # Check that the predictions work correctly with only one estimator
+    y_pred = ereg.predict(X_r)
+    assert y_pred.shape == y_r.shape
