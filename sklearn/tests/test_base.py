@@ -146,6 +146,41 @@ def test_clone_empty_array():
     assert_array_equal(clf.empty.data, clf2.empty.data)
 
 
+def test_clone_estimator_types():
+    # Check that clone works when parameters are estimator classes (types)
+    # rather than instances. This is useful for meta-estimators that store
+    # estimator classes as parameters.
+    from sklearn.preprocessing import StandardScaler
+
+    # Test with a single estimator class as parameter
+    clf = MyEstimator(l1=StandardScaler)
+    clf2 = clone(clf)
+    assert clf.l1 is StandardScaler
+    assert clf2.l1 is StandardScaler
+    assert clf is not clf2
+
+    # Test with nested estimator instance that has a class as parameter
+    # This simulates the original issue from the bug report
+    scaler = StandardScaler(with_mean=StandardScaler)
+    scaler2 = clone(scaler)
+    assert scaler.with_mean is StandardScaler
+    assert scaler2.with_mean is StandardScaler
+    assert scaler is not scaler2
+
+    # Test with multiple estimator classes
+    clf = MyEstimator(l1=StandardScaler, empty=SVC)
+    clf2 = clone(clf)
+    assert clf2.l1 is StandardScaler
+    assert clf2.empty is SVC
+
+    # Test that cloning the class itself with safe=False works
+    scaler_class = clone(StandardScaler, safe=False)
+    assert scaler_class is StandardScaler
+
+    # Test that cloning the class itself with safe=True raises an error
+    assert_raises(TypeError, clone, StandardScaler)
+
+
 def test_clone_nan():
     # Regression test for cloning estimators with default parameter as np.nan
     clf = MyEstimator(empty=np.nan)
