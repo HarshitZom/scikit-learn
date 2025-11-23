@@ -571,13 +571,15 @@ def test_gaussian_mixture_predict_predict_proba():
 
 
 @pytest.mark.filterwarnings("ignore:.*did not converge.*")
-@pytest.mark.parametrize('seed, max_iter, tol', [
-    (0, 2, 1e-7),    # strict non-convergence
-    (1, 2, 1e-1),    # loose non-convergence
-    (3, 300, 1e-7),  # strict convergence
-    (4, 300, 1e-1),  # loose convergence
+@pytest.mark.parametrize('seed, max_iter, tol, n_init', [
+    (0, 2, 1e-7, 1),    # strict non-convergence
+    (1, 2, 1e-1, 1),    # loose non-convergence
+    (3, 300, 1e-7, 1),  # strict convergence
+    (4, 300, 1e-1, 1),  # loose convergence
+    (0, 20, 1e-7, 5),   # with n_init > 1
+    (1, 20, 1e-1, 5),   # with n_init > 1
 ])
-def test_gaussian_mixture_fit_predict(seed, max_iter, tol):
+def test_gaussian_mixture_fit_predict(seed, max_iter, tol, n_init):
     rng = np.random.RandomState(seed)
     rand_data = RandomData(rng)
     for covar_type in COVARIANCE_TYPE:
@@ -588,7 +590,7 @@ def test_gaussian_mixture_fit_predict(seed, max_iter, tol):
                             means_init=rand_data.means,
                             precisions_init=rand_data.precisions[covar_type],
                             covariance_type=covar_type,
-                            max_iter=max_iter, tol=tol)
+                            max_iter=max_iter, tol=tol, n_init=n_init)
 
         # check if fit_predict(X) is equivalent to fit(X).predict(X)
         f = copy.deepcopy(g)
