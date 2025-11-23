@@ -1172,6 +1172,22 @@ def test_search_cv_timing():
             assert_true(search.cv_results_[key][0] == 0.0)
             assert_true(np.all(search.cv_results_[key] < 1))
 
+        assert_true(hasattr(search, "refit_time_"))
+        assert_true(search.refit_time_ >= 0)
+        assert_true(search.refit_time_ < 1)
+
+
+def test_search_cv_refit_false_no_refit_time():
+    # Test that refit_time_ is not set when refit=False
+    svc = LinearSVC(random_state=0)
+
+    X = [[1, ], [2, ], [3, ], [4, ]]
+    y = [0, 1, 1, 0]
+
+    gs = GridSearchCV(svc, {'C': [0, 1]}, cv=2, refit=False)
+    gs.fit(X, y)
+    assert_true(not hasattr(gs, "refit_time_"))
+
 
 def test_grid_search_correct_score_results():
     # test that correct scores are used
