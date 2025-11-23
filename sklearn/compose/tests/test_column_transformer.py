@@ -2053,6 +2053,50 @@ def test_column_transform_set_output_after_fitting(remainder):
         assert dtype == expected_dtypes[col]
 
 
+def test_column_transform_set_output_with_remainder_estimator():
+    """Test that set_output works correctly when remainder is an estimator.
+
+    Non-regression test for:
+    https://github.com/scikit-learn/scikit-learn/issues/XXXXX
+    """
+    pd = pytest.importorskip("pandas")
+    from sklearn.feature_selection import VarianceThreshold
+
+    df = pd.DataFrame({"a": [True, False, True], "b": [1, 2, 3]})
+
+    # Test with remainder as estimator
+    ct_with_remainder_estimator = make_column_transformer(
+        (VarianceThreshold(), make_column_selector(dtype_include=bool)),
+        remainder=VarianceThreshold(),
+        verbose_feature_names_out=False,
+    ).set_output(transform="pandas")
+
+    out1 = ct_with_remainder_estimator.fit_transform(df)
+
+    # Test with explicit transformers (no remainder)
+    ct_explicit = make_column_transformer(
+        (VarianceThreshold(), make_column_selector(dtype_include=bool)),
+        (VarianceThreshold(), make_column_selector(dtype_exclude=bool)),
+        verbose_feature_names_out=False,
+    ).set_output(transform="pandas")
+
+    out2 = ct_explicit.fit_transform(df)
+
+    # Both should produce pandas DataFrames
+    assert isinstance(out1, pd.DataFrame)
+    assert isinstance(out2, pd.DataFrame)
+
+    # Both outputs should be identical
+    assert_array_equal(out1.columns, out2.columns)
+    assert_array_equal(out1.values, out2.values)
+
+    # Check that the dtypes are preserved correctly (not converted to int)
+    assert out1["a"].dtype == bool
+    assert out1["b"].dtype == np.int64
+    assert out2["a"].dtype == bool
+    assert out2["b"].dtype == np.int64
+
+
 # PandasOutTransformer that does not define get_feature_names_out and always expects
 # the input to be a DataFrame.
 class PandasOutTransformer(BaseEstimator):
