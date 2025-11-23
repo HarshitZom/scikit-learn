@@ -422,3 +422,50 @@ def test_precomputed_dists():
 
     assert_allclose(clust1.reachability_, clust2.reachability_)
     assert_array_equal(clust1.labels_, clust2.labels_)
+
+
+def test_float_min_samples():
+    # Test that min_samples as a float (fraction of n_samples) is properly
+    # converted to int and does not cause a TypeError when instantiating
+    # NearestNeighbors.
+    # This is a regression test for:
+    # https://github.com/scikit-learn/scikit-learn/issues/...
+
+    centers = [[1, 1], [-1, -1], [1, -1]]
+    X, labels_true = make_blobs(n_samples=100, centers=centers,
+                                cluster_std=0.4, random_state=0)
+
+    # Test with float min_samples (should be converted to int internally)
+    clust = OPTICS(min_samples=0.1).fit(X)
+
+    # Verify that the clustering completes without error
+    assert clust.labels_.shape == (100,)
+    assert clust.labels_.dtype.kind == 'i'
+
+    # Test that float and equivalent int min_samples produce same results
+    clust_float = OPTICS(min_samples=0.1, max_eps=5.0).fit(X)
+    clust_int = OPTICS(min_samples=10, max_eps=5.0).fit(X)
+
+    assert_array_equal(clust_float.labels_, clust_int.labels_)
+    assert_allclose(clust_float.reachability_, clust_int.reachability_)
+
+
+@pytest.mark.parametrize('cluster_method', ['dbscan', 'xi'])
+def test_float_min_samples_and_min_cluster_size(cluster_method):
+    # Test that both min_samples and min_cluster_size work correctly when
+    # passed as floats for both cluster extraction methods
+    centers = [[1, 1], [-1, -1], [1, -1]]
+    X, labels_true = make_blobs(n_samples=100, centers=centers,
+                                cluster_std=0.4, random_state=0)
+
+    # Test with float parameters
+    if cluster_method == 'xi':
+        clust = OPTICS(min_samples=0.05, min_cluster_size=0.05,
+                       cluster_method='xi').fit(X)
+    else:
+        clust = OPTICS(min_samples=0.05, cluster_method='dbscan',
+                       eps=0.5).fit(X)
+
+    # Verify that the clustering completes without error
+    assert clust.labels_.shape == (100,)
+    assert clust.labels_.dtype.kind == 'i'
