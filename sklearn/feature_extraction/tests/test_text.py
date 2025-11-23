@@ -97,6 +97,16 @@ def test_strip_accents():
     expected = 'this is a test'
     assert strip_accents_unicode(a) == expected
 
+    # check that strip_accents_unicode works correctly with strings
+    # that are already in NFKD normalized form
+    # This string contains one code point, "LATIN SMALL LETTER N WITH TILDE"
+    s1 = chr(241)
+    # This string contains two code points, "LATIN SMALL LETTER N" followed
+    # by "COMBINING TILDE" (already in NFKD form)
+    s2 = chr(110) + chr(771)
+    # Both should be normalized to the same string
+    assert strip_accents_unicode(s1) == strip_accents_unicode(s2) == 'n'
+
 
 def test_to_ascii():
     # check some classical latin accentuated symbols
