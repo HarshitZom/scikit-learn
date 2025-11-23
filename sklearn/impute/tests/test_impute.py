@@ -1691,3 +1691,165 @@ def test_simple_imputer_keep_empty_features(strategy, array_type, keep_empty_fea
             assert_array_equal(constant_feature, 0)
         else:
             assert X_imputed.shape == (X.shape[0], X.shape[1] - 1)
+
+
+def test_iterative_imputer_fill_value_numerical():
+    """Test IterativeImputer with fill_value parameter for numerical data."""
+    # Test with custom numerical fill_value
+    X = np.array([[1, 2, np.nan], [3, np.nan, 5], [np.nan, 6, 7], [8, 9, 10]])
+
+    # Test with fill_value=999
+    imputer = IterativeImputer(
+        initial_strategy="constant", fill_value=999, max_iter=0, random_state=0
+    )
+    X_imputed = imputer.fit_transform(X)
+
+    # With max_iter=0, only initial imputation occurs
+    # Missing values should be filled with 999
+    expected = np.array([[1, 2, 999], [3, 999, 5], [999, 6, 7], [8, 9, 10]])
+    assert_allclose(X_imputed, expected)
+
+
+def test_iterative_imputer_fill_value_zero():
+    """Test IterativeImputer with fill_value=0."""
+    X = np.array([[1, 2, np.nan], [3, np.nan, 5], [np.nan, 6, 7]])
+
+    imputer = IterativeImputer(
+        initial_strategy="constant", fill_value=0, max_iter=0, random_state=0
+    )
+    X_imputed = imputer.fit_transform(X)
+
+    expected = np.array([[1, 2, 0], [3, 0, 5], [0, 6, 7]])
+    assert_allclose(X_imputed, expected)
+
+
+def test_iterative_imputer_fill_value_negative():
+    """Test IterativeImputer with negative fill_value."""
+    X = np.array([[1, 2, np.nan], [3, np.nan, 5], [np.nan, 6, 7]])
+
+    imputer = IterativeImputer(
+        initial_strategy="constant", fill_value=-1, max_iter=0, random_state=0
+    )
+    X_imputed = imputer.fit_transform(X)
+
+    expected = np.array([[1, 2, -1], [3, -1, 5], [-1, 6, 7]])
+    assert_allclose(X_imputed, expected)
+
+
+def test_iterative_imputer_fill_value_nan():
+    """Test IterativeImputer with fill_value=np.nan for tree-based estimators."""
+    X = np.array([[1, 2, np.nan], [3, np.nan, 5], [np.nan, 6, 7], [8, 9, 10]])
+
+    # Use a decision tree estimator that can handle NaN values
+    estimator = tree.DecisionTreeRegressor(max_depth=3, random_state=0)
+
+    imputer = IterativeImputer(
+        estimator=estimator,
+        initial_strategy="constant",
+        fill_value=np.nan,
+        max_iter=1,
+        random_state=0,
+    )
+    X_imputed = imputer.fit_transform(X)
+
+    # Check that the imputation completes without error
+    # and that we got numerical values (not all NaN)
+    assert X_imputed.shape == X.shape
+    # At least some values should be imputed (not NaN)
+    assert not np.all(np.isnan(X_imputed))
+
+
+def test_iterative_imputer_fill_value_string():
+    """Test IterativeImputer with string fill_value for object data."""
+    X = np.array([["a", "b", None], ["c", None, "d"], [None, "e", "f"]], dtype=object)
+
+    imputer = IterativeImputer(
+        initial_strategy="constant", fill_value="missing", max_iter=0, random_state=0
+    )
+    X_imputed = imputer.fit_transform(X)
+
+    expected = np.array(
+        [["a", "b", "missing"], ["c", "missing", "d"], ["missing", "e", "f"]],
+        dtype=object,
+    )
+    assert_array_equal(X_imputed, expected)
+
+
+def test_iterative_imputer_fill_value_default():
+    """Test IterativeImputer with default fill_value (None)."""
+    # Test default behavior when fill_value=None
+    X = np.array([[1, 2, np.nan], [3, np.nan, 5], [np.nan, 6, 7]])
+
+    # Default fill_value should be 0 for numerical data
+    imputer = IterativeImputer(
+        initial_strategy="constant", fill_value=None, max_iter=0, random_state=0
+    )
+    X_imputed = imputer.fit_transform(X)
+
+    expected = np.array([[1, 2, 0], [3, 0, 5], [0, 6, 7]])
+    assert_allclose(X_imputed, expected)
+
+    # Default fill_value should be "missing_value" for object data
+    X_obj = np.array([["a", "b", None], ["c", None, "d"]], dtype=object)
+    imputer_obj = IterativeImputer(
+        initial_strategy="constant", fill_value=None, max_iter=0, random_state=0
+    )
+    X_obj_imputed = imputer_obj.fit_transform(X_obj)
+
+    expected_obj = np.array(
+        [["a", "b", "missing_value"], ["c", "missing_value", "d"]], dtype=object
+    )
+    assert_array_equal(X_obj_imputed, expected_obj)
+
+
+def test_iterative_imputer_fill_value_with_iterations():
+    """Test that fill_value is used in initial imputation with multiple iterations."""
+    X = np.array([[1, 2, np.nan], [3, np.nan, 5], [np.nan, 6, 7], [8, 9, 10]])
+
+    # Use fill_value in initial imputation, then refine with iterations
+    imputer = IterativeImputer(
+        initial_strategy="constant", fill_value=100, max_iter=2, random_state=0
+    )
+    X_imputed = imputer.fit_transform(X)
+
+    # Check that imputation completed successfully
+    assert X_imputed.shape == X.shape
+    assert not np.any(np.isnan(X_imputed))
+
+    # The final values should be different from initial fill_value
+    # due to iterative refinement
+    assert not np.allclose(X_imputed[0, 2], 100)
+
+
+def test_iterative_imputer_fill_value_keep_empty_features():
+    """Test IterativeImputer with fill_value and keep_empty_features."""
+    X = np.array([[1, np.nan, 2], [3, np.nan, 4]])
+
+    # Test with keep_empty_features=True and custom fill_value
+    imputer = IterativeImputer(
+        initial_strategy="constant",
+        fill_value=42,
+        keep_empty_features=True,
+        max_iter=0,
+        random_state=0,
+    )
+    X_imputed = imputer.fit_transform(X)
+
+    # Empty feature should be filled with fill_value
+    assert_allclose(X_imputed[:, 1], 42)
+
+
+def test_iterative_imputer_fill_value_transform():
+    """Test that fill_value works correctly in transform."""
+    X_train = np.array([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    X_test = np.array([[1, np.nan, 3], [4, 5, np.nan]])
+
+    imputer = IterativeImputer(
+        initial_strategy="constant", fill_value=999, max_iter=0, random_state=0
+    )
+    imputer.fit(X_train)
+    X_test_imputed = imputer.transform(X_test)
+
+    # Missing values in test data should be filled with fill_value
+    expected = np.array([[1, 999, 3], [4, 5, 999]])
+    assert_allclose(X_test_imputed, expected)
